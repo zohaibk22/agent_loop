@@ -35,7 +35,15 @@ def run_agent_loop(question: str):
     tools = [get_product_price, apply_discount]
     tool_dict = {t.name: t for t in tools}
 
-    llm = init_chat_model(f"ollama:{MODEL}", temperature=0.0, max_tokens=512)
+    # Ollama: reasoning=True (a bool) turns on qwen3's thinking.
+    # OpenAI: reasoning must be a dict; "summary" is what makes GPT-5 send its
+    # thinking back. GPT-5 also only allows the default temperature.
+    # llm = init_chat_model(f"ollama:{MODEL}", temperature=0.0, reasoning=True)
+    llm = init_chat_model(
+        "openai:gpt-5.4-mini",
+        reasoning={"effort": "medium", "summary": "auto"},
+    )
+
 
     llm_with_tools = llm.bind_tools(tools)
 
@@ -68,10 +76,15 @@ def run_agent_loop(question: str):
         ai_message = llm_with_tools.invoke(messages)
         tool_calls = ai_message.tool_calls
 
+        # content_blocks normalizes reasoning across providers (OpenAI, Ollama, ...)
+        for block in ai_message.content_blocks:
+            if block["type"] == "reasoning" and block.get("reasoning"):
+                print(f" [Thinking] {block['reasoning']}")
+
         #if not tool calls, then this is the final answer
         if not tool_calls:
-            print(f"Final Answer: {ai_message.content}")
-            return ai_message.content
+            print(f"Final Answer: {ai_message.text}")
+            return ai_message.text
         # Process only the First tool call
         tool_call = tool_calls[0]
         tool_name = tool_call.get("name")
